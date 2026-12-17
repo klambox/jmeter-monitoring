@@ -61,7 +61,9 @@ python tool/live_monitor.py --dir report/run --file results.csv
 python tool/live_monitor.py --thr login=3000 --thr search=8000 --default-thr 10000
 ```
 
-Open http://localhost:8765 (opened automatically; `--no-browser` to skip, `--port` to change).
+Open http://localhost:8765 (opened automatically; `--no-browser` to skip, `--port N` or `-p N` to change).
+If the port is busy, the terminal asks for another one (blank = pick a free one); without a terminal a free
+port is picked automatically. `--port 0` always picks a free port. The URL that is printed is the real one.
 Without PATH the page starts idle: type a path and press "Start tracking".
 The server listens on 127.0.0.1 only.
 

@@ -348,12 +348,42 @@ def make_handler(monitor):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets a second process bind a port that is already
+    # listening, so a busy port would go undetected and requests would be split
+    # between two servers. Elsewhere it only helps rebind after a restart.
+    allow_reuse_address = os.name != 'nt'
+
+
+def bind_server(port, handler):
+    """Listen on `port`; if it is busy, ask for another one (terminal) or take a free one.
+
+    Port 0 means "let the OS pick a free port"; the real port is in server_address.
+    """
+    while True:
+        try:
+            return Server(('127.0.0.1', port), handler)
+        except (OSError, OverflowError) as e:
+            if port == 0:
+                raise
+            print('port %d is not available (%s)' % (port, e))
+            port = 0
+            if sys.stdin.isatty():
+                try:
+                    ans = input('Enter another port (blank = pick a free one): ').strip()
+                except EOFError:
+                    ans = ''
+                if ans.isdigit():
+                    port = int(ans)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('path', nargs='?', help='CSV file, or a folder (newest CSV is used); starts tracking at once')
     ap.add_argument('--dir', help='folder holding the listener CSV files (same as PATH for a folder)')
     ap.add_argument('--file', help='CSV file name inside --dir (default: auto)')
-    ap.add_argument('--port', type=int, default=8765)
+    ap.add_argument('-p', '--port', type=int, default=8765,
+                    help='port to listen on (default 8765; 0 = pick a free one; if busy you are asked for another)')
     ap.add_argument('--default-thr', type=int, default=10000, help='slow threshold in ms (default 10000)')
     ap.add_argument('--thr', action='append', default=[],
                     metavar='TEXT=MS', help='slow threshold for labels containing TEXT, e.g. login=3000 (repeatable)')
@@ -373,8 +403,8 @@ def main():
         except ValueError as e:
             print('not tracking:', e)
 
-    server = ThreadingHTTPServer(('127.0.0.1', a.port), make_handler(monitor))
-    url = 'http://localhost:%d' % a.port
+    server = bind_server(a.port, make_handler(monitor))
+    url = 'http://localhost:%d' % server.server_address[1]
     print('open', url, '(Ctrl+C to stop)')
     headless = sys.platform.startswith('linux') and not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
     if not a.no_browser and not headless:
